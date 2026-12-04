@@ -8,6 +8,9 @@ import { useAuth } from "@/lib/AuthContext";
 import { getBrowserPushState, requestBrowserPushPermission } from "@/lib/push-permission";
 import useBrowserPushState from "@/hooks/useBrowserPushState";
 
+// Push notifications are switched off app-wide. Flip this to true to resume.
+const PUSH_ENABLED = false;
+
 let messagingInstance = null;
 
 function getMessagingApp() {
@@ -22,6 +25,7 @@ function getMessagingApp() {
  * works from the automatic hook and from the "Turn on notifications" button.
  */
 export async function registerPushDevice({ requestPermission = false } = {}) {
+  if (!PUSH_ENABLED) return { ok: false, reason: "disabled" };
   const state = requestPermission ? await requestBrowserPushPermission() : getBrowserPushState();
   if (state !== "granted") {
     const reason = ["default", "denied"].includes(state) ? `permission_${state}` : state;
@@ -99,6 +103,8 @@ export function usePushNotifications() {
   const { state } = useBrowserPushState();
 
   useEffect(() => {
+    // Push notifications are switched off app-wide.
+    if (!PUSH_ENABLED) return;
     if (!user || !isFirebaseConfigured() || state !== "granted") return;
     // Register an existing grant silently; only buttons request permission.
     registerPushDevice().catch((e) => console.error("Push registration failed", e));

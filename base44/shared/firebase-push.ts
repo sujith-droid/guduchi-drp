@@ -6,6 +6,10 @@
 import { secrets } from "base44:runtime";
 import admin from "npm:firebase-admin@12.6.0";
 
+// Push notifications are switched off app-wide. Flip this to true to resume
+// sending (all callers keep working unchanged).
+const PUSH_ENABLED = false;
+
 let initialized = false;
 
 function getAdmin() {
@@ -31,6 +35,7 @@ function getAdmin() {
 // break chat).
 export async function sendPushToUser(base44, userEmail, title, body, data = {}) {
   const result = { sent: 0, failed: 0, native: false };
+  if (!PUSH_ENABLED) return result;
 
   // FCM data payload values must be strings
   const stringData = {};
