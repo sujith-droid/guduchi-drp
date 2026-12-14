@@ -63,6 +63,36 @@ Deno.serve(async (req) => {
             return Response.json({ error: 'User not found' }, { status: 404 });
         }
 
+        // 4b. One number, several accounts (family members sharing a number,
+        //     or a number that was entered on two records). Never guess who is
+        //     signing in — that is what made two patients' details overlap.
+        //     Return a short-lived challenge and let the person pick their own
+        //     account on the login screen.
+        if (users.length > 1) {
+            const mask = (email) => {
+                const [local = "", domain = ""] = String(email || "").split("@");
+                const head = local.slice(0, 3);
+                const tail = local.length > 4 ? local.slice(-2) : "";
+                return `${head}…${tail}@${domain}`;
+            };
+            const challenge = await base44.asServiceRole.entities.LoginChallenge.create({
+                token: crypto.randomUUID(),
+                candidate_ids: users.map((u) => u.id),
+                expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+                is_used: false,
+            });
+            return Response.json({
+                multiple_accounts: true,
+                challenge_token: challenge.token,
+                accounts: users.map((u) => ({
+                    id: u.id,
+                    name: u.display_name || u.full_name || "Patient",
+                    email_hint: mask(u.email),
+                    patient_id: u.patient_id || null,
+                })),
+            });
+        }
+
         const user = users[0];
 
         // 5. Persist the verified phone number so the in-app Call button can

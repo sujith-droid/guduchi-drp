@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
-import { LogIn, KeyRound, Loader2, AlertCircle, ArrowLeft, RefreshCw, UserPlus } from "lucide-react";
+import { LogIn, KeyRound, Loader2, AlertCircle, ArrowLeft, RefreshCw, UserPlus, ChevronRight } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 
 const ErrorMsg = ({ msg }) => msg ? (
@@ -20,8 +20,10 @@ export default function Login() {
   const location = useLocation();
   const { loginAdminSession } = useAuth();
 
-  // step: 1 = Enter Mobile Number, 3 = Enter OTP
+  // step: 1 = Enter Mobile Number, 3 = Enter OTP, 4 = Choose account
   const [step, setStep] = useState(1);
+  const [accounts, setAccounts] = useState([]);
+  const [challengeToken, setChallengeToken] = useState("");
   const [loading, setLoading] = useState(false);
   const [isAdminMode, setIsAdminMode] = useState(false);
   const [identifier, setIdentifier] = useState("");
@@ -130,6 +132,16 @@ export default function Login() {
     try {
       const res = await invokeWithRetry("verifyOtp", { phone: getFormattedPhone(), code: otp });
       const responseData = res.data || res;
+      // This number belongs to more than one account (family members sharing a
+      // number, or a number entered on two records). Never guess which person
+      // is signing in — let them pick their own account.
+      if (responseData.multiple_accounts) {
+        setAccounts(responseData.accounts || []);
+        setChallengeToken(responseData.challenge_token || "");
+        setOtp("");
+        setStep(4);
+        return;
+      }
       if (!responseData.user) throw new Error("Login failed. Please try again.");
       if (isAdminMode && responseData.user.role !== "admin") {
         setErrors({ otp: "This account does not have admin access." });
@@ -141,6 +153,27 @@ export default function Login() {
       handlePostLogin(responseData.user);
     } catch (err) {
       const serverMsg = err.response?.data?.error || err.response?.data?.message || err.message || "Invalid OTP code.";
+      setErrors({ otp: serverMsg });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChooseAccount = async (accountId) => {
+    setLoading(true);
+    setErrors({});
+    try {
+      const res = await invokeWithRetry("selectLoginAccount", { challengeToken, userId: accountId });
+      const responseData = res.data || res;
+      if (!responseData.user) throw new Error("Login failed. Please try again.");
+      if (isAdminMode && responseData.user.role !== "admin") {
+        setErrors({ otp: "This account does not have admin access." });
+        return;
+      }
+      loginAdminSession(responseData.token, responseData.user);
+      handlePostLogin(responseData.user);
+    } catch (err) {
+      const serverMsg = err.response?.data?.error || err.response?.data?.message || err.message || "Could not sign in. Please try again.";
       setErrors({ otp: serverMsg });
     } finally {
       setLoading(false);
@@ -188,10 +221,10 @@ export default function Login() {
               </div>
             </div>
             <h1 className="text-2xl font-bold">
-              {step === 1 ? (isAdminMode ? "Admin Portal" : "Welcome Back") : "Enter OTP Code"}
+              {step === 1 ? (isAdminMode ? "Admin Portal" : "Welcome Back") : step === 4 ? "Choose your account" : "Enter OTP Code"}
             </h1>
             <p className="text-white/75 text-sm mt-1">
-              {step === 1 ? (isAdminMode ? "Sign in with your mobile number" : "Sign in with your Mobile Number") : `Code sent to ${getFormattedPhone()}`}
+              {step === 1 ? (isAdminMode ? "Sign in with your mobile number" : "Sign in with your Mobile Number") : step === 4 ? `Number ${getFormattedPhone()} is on more than one account` : `Code sent to ${getFormattedPhone()}`}
             </p>
           </div>
 
@@ -294,6 +327,39 @@ export default function Login() {
                   </button>
                 </div>
               </form>
+            )}
+
+            {/* STEP 4: Choose the right account for this number */}
+            {step === 4 && (
+              <div className="space-y-4">
+                <p className="text-sm text-slate-500 text-center">
+                  This mobile number is linked to more than one account. Choose the account that belongs to you.
+                </p>
+                <div className="space-y-2">
+                  {accounts.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => handleChooseAccount(a.id)}
+                      className="w-full flex items-center justify-between gap-3 p-4 rounded-xl border border-slate-200 hover:border-primary hover:bg-primary/5 transition-colors text-left disabled:opacity-60"
+                    >
+                      <span>
+                        <span className="block font-semibold text-slate-800">{a.name}</span>
+                        <span className="block text-xs text-slate-500">
+                          {a.email_hint}{a.patient_id ? ` · ID: ${a.patient_id}` : ""}
+                        </span>
+                      </span>
+                      {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
+                    </button>
+                  ))}
+                </div>
+                <ErrorMsg msg={errors.otp} />
+                <button type="button" onClick={() => { setStep(1); setAccounts([]); setChallengeToken(""); setErrors({}); }}
+                  className="w-full flex items-center justify-center gap-1 text-sm text-slate-400 hover:text-primary transition-colors">
+                  <ArrowLeft className="w-4 h-4" /> Use a different number
+                </button>
+              </div>
             )}
           </div>
         </div>

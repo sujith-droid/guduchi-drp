@@ -1,0 +1,53 @@
+{
+  "name": "LoginChallenge",
+  "type": "object",
+  "properties": {
+    "token": {
+      "type": "string",
+      "description": "Opaque challenge token issued after OTP verification when a number matches several accounts"
+    },
+    "candidate_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "User ids the person may choose from"
+    },
+    "expires_at": {
+      "type": "string",
+      "description": "ISO-8601 datetime when the challenge expires"
+    },
+    "is_used": {
+      "type": "boolean",
+      "default": false,
+      "description": "True once an account has been chosen from this challenge"
+    }
+  },
+  "required": [
+    "token",
+    "candidate_ids",
+    "expires_at"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "system"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "system"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "system"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "system"
+      }
+    }
+  }
+}
