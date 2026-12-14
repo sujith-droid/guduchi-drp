@@ -21,6 +21,10 @@ import { appParams } from "@/lib/app-params";
 import ChatLoadError from "@/components/chat/ChatLoadError";
 import AdminChatHistoryButton from "@/components/chat/AdminChatHistoryButton";
 
+// Short text used to quote a message inside a reply
+const replySnippet = (msg) =>
+  (msg?.message || (msg?.image_url ? "📷 Photo" : msg?.audio_url ? "🎤 Voice message" : "") || "").slice(0, 200) || undefined;
+
 export default function Chat() {
   const { convId: convIdParam } = useParams();
   const navigate = useNavigate();
@@ -448,9 +452,7 @@ export default function Chat() {
 
     try {
       const messageType = imageUrl ? (newMsg.trim() ? "text_image" : "image") : "text";
-      const replyPreview = replyToMsg
-        ? (replyToMsg.message || (replyToMsg.image_url ? "📷 Photo" : replyToMsg.audio_url ? "🎤 Voice message" : "")).slice(0, 200) || undefined
-        : undefined;
+      const replyPreview = replySnippet(replyToMsg);
       // Optimistic update — show message instantly
       const optimisticId = `optimistic-${Date.now()}`;
       const optimisticMsg = {
@@ -522,8 +524,10 @@ export default function Chat() {
         message: file.name,
         imageUrl: file_url,
         messageType: "text",
+        replyTo: replySnippet(replyToMsg),
       });
       setMessages((prev) => [...prev, res.message]);
+      setReplyToMsg(null);
     } catch (e) {
       console.error("Failed to upload file", e);
       toast.error("Could not upload the file. Please try again.");
@@ -981,7 +985,7 @@ export default function Chat() {
           <Reply className="h-3.5 w-3.5 text-primary flex-shrink-0" />
           <div className="flex-1 min-w-0">
             <p className="text-xs text-muted-foreground">Replying to message</p>
-            <p className="text-xs truncate">{replyToMsg.message || (replyToMsg.image_url ? "📷 Photo" : replyToMsg.audio_url ? "🎤 Voice message" : "")}</p>
+            <p className="text-xs truncate">{replySnippet(replyToMsg)}</p>
           </div>
           <button onClick={() => setReplyToMsg(null)} aria-label="Cancel reply" className="h-6 w-6 rounded-full hover:bg-accent flex items-center justify-center flex-shrink-0">
             <X className="h-3.5 w-3.5" />
