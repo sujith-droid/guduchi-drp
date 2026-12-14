@@ -58,6 +58,7 @@ export default function Chat() {
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [replyToMsg, setReplyToMsg] = useState(null);
+  const [actionsMsgId, setActionsMsgId] = useState(null);
   const [convSearch, setConvSearch] = useState("");
   const [coachFilter, setCoachFilter] = useState("");
   const [showInactiveOnly, setShowInactiveOnly] = useState(false);
@@ -447,6 +448,9 @@ export default function Chat() {
 
     try {
       const messageType = imageUrl ? (newMsg.trim() ? "text_image" : "image") : "text";
+      const replyPreview = replyToMsg
+        ? (replyToMsg.message || (replyToMsg.image_url ? "📷 Photo" : replyToMsg.audio_url ? "🎤 Voice message" : "")).slice(0, 200) || undefined
+        : undefined;
       // Optimistic update — show message instantly
       const optimisticId = `optimistic-${Date.now()}`;
       const optimisticMsg = {
@@ -454,6 +458,7 @@ export default function Chat() {
         receiver_email: chatPartner.email,
         conversation_id: activeConvId,
         message: newMsg.trim() || undefined,
+        reply_to: replyPreview,
         image_url: imageUrl,
         message_type: messageType,
         id: optimisticId,
@@ -469,7 +474,7 @@ export default function Chat() {
         message: newMsg.trim() || undefined,
         imageUrl,
         messageType,
-        replyTo: replyToMsg?.message || undefined,
+        replyTo: replyPreview,
       });
       // Replace optimistic message with the real created record
       setMessages((prev) => prev.map((m) => m.id === optimisticId ? { ...res.message, _pending: false } : m));
@@ -827,11 +832,14 @@ export default function Chat() {
                 <span className="text-xs font-medium text-muted-foreground mr-2 self-center">{adminSender}</span>
               )}
               <div className={`max-w-[80%] ${isMe ? "order-1" : ""} group/msg`}>
-                <div className={`relative rounded-2xl px-4 py-2.5 ${
-                  isMe
-                    ? "bg-primary text-primary-foreground rounded-br-sm"
-                    : "bg-card border border-border rounded-bl-sm"
-                }`}>
+                <div
+                  onClick={() => { if (!msg._pending) setActionsMsgId((prev) => (prev === msg.id ? null : msg.id)); }}
+                  className={`relative rounded-2xl px-4 py-2.5 ${
+                    isMe
+                      ? "bg-primary text-primary-foreground rounded-br-sm"
+                      : "bg-card border border-border rounded-bl-sm"
+                  }`}
+                >
                   {msg.reply_to && (
                     <div className={`mb-1.5 px-2.5 py-1 rounded-lg border-l-2 text-xs ${isMe ? "bg-white/20 border-white/60" : "bg-muted/60 border-primary"}`}>
                       <p className="opacity-80 truncate">{msg.reply_to}</p>
@@ -897,9 +905,9 @@ export default function Chat() {
                     <>
                       {msg.message && <p className="text-sm">{msg.message}</p>}
                       {isMe && !msg._pending && msg.message_type === "text" && (
-                        <div className="absolute -top-2 -right-2 flex gap-1 opacity-0 group-hover/msg:opacity-100 transition-opacity">
+                        <div className={`absolute -top-2 -right-2 flex gap-1 transition-opacity group-hover/msg:opacity-100 ${actionsMsgId === msg.id ? "opacity-100" : "opacity-0"}`}>
                           <button
-                            onClick={() => setReplyToMsg(msg)}
+                            onClick={() => { setReplyToMsg(msg); setActionsMsgId(null); }}
                             aria-label="Reply to message"
                             className="h-6 w-6 rounded-full bg-card border border-border text-foreground flex items-center justify-center shadow-md hover:bg-accent"
                           >
@@ -922,9 +930,9 @@ export default function Chat() {
                         </div>
                       )}
                       {isMe && !msg._pending && msg.message_type !== "text" && (
-                        <div className="absolute -top-2 -right-2 flex gap-1 opacity-0 group-hover/msg:opacity-100 transition-opacity">
+                        <div className={`absolute -top-2 -right-2 flex gap-1 transition-opacity group-hover/msg:opacity-100 ${actionsMsgId === msg.id ? "opacity-100" : "opacity-0"}`}>
                           <button
-                            onClick={() => setReplyToMsg(msg)}
+                            onClick={() => { setReplyToMsg(msg); setActionsMsgId(null); }}
                             aria-label="Reply to message"
                             className="h-6 w-6 rounded-full bg-card border border-border text-foreground flex items-center justify-center shadow-md hover:bg-accent"
                           >
@@ -941,9 +949,9 @@ export default function Chat() {
                       )}
                       {!isMe && !msg._pending && (
                         <button
-                          onClick={() => setReplyToMsg(msg)}
+                          onClick={() => { setReplyToMsg(msg); setActionsMsgId(null); }}
                           aria-label="Reply to message"
-                          className="absolute -top-2 -left-2 h-6 w-6 rounded-full bg-card border border-border text-foreground flex items-center justify-center opacity-0 group-hover/msg:opacity-100 transition-opacity shadow-md hover:bg-accent"
+                          className={`absolute -top-2 -left-2 h-6 w-6 rounded-full bg-card border border-border text-foreground flex items-center justify-center transition-opacity shadow-md hover:bg-accent group-hover/msg:opacity-100 ${actionsMsgId === msg.id ? "opacity-100" : "opacity-0"}`}
                         >
                           <Reply className="h-3 w-3" />
                         </button>
