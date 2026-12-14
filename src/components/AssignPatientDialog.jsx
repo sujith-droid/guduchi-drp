@@ -132,14 +132,24 @@ export default function AssignPatientDialog({ open, onClose, onAssigned }) {
           <div>
             <Label>Patient</Label>
             {selectedPatientObj ? (
-              <div className="mt-1 flex items-center justify-between gap-2 rounded-md border border-input px-3 py-2.5">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium truncate">{selectedPatientObj.name}</p>
-                  <p className="text-xs text-muted-foreground truncate">{selectedPatientObj.email}</p>
+              <div className="mt-1 rounded-md border border-input px-3 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium truncate">{selectedPatientObj.name}</p>
+                    <p className="text-xs text-muted-foreground truncate">{selectedPatientObj.email}</p>
+                    {selectedPatientObj.phone && (
+                      <p className="text-xs text-muted-foreground truncate">{selectedPatientObj.phone}</p>
+                    )}
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => setSelectedPatient("")}>
+                    Change
+                  </Button>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => setSelectedPatient("")}>
-                  Change
-                </Button>
+                {coachesFor(selectedPatient).length > 0 && (
+                  <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+                    Already with {coachesFor(selectedPatient).map((c) => staffLabel(c.doctor_email)).join(", ")}. Assigning again gives both the same logs and chat.
+                  </p>
+                )}
               </div>
             ) : (
               <>
@@ -169,6 +179,7 @@ export default function AssignPatientDialog({ open, onClose, onAssigned }) {
                           >
                             <p className="text-sm font-medium">{p.name}</p>
                             <p className="text-xs text-muted-foreground">{p.email}</p>
+                            {p.phone && <p className="text-xs text-muted-foreground">{p.phone}</p>}
                             {coaches.length > 0 && (
                               <div className="flex flex-wrap gap-1 mt-1">
                                 {coaches.map((c) => (
