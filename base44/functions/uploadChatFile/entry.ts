@@ -5,9 +5,48 @@ import { validateAdminToken, validatePatientToken } from '../../shared/admin-ses
 // mobile-OTP users hold an opaque AdminSession token that the platform does not
 // accept for direct SDK uploads from the browser. We validate that session
 // (patient, doctor or admin), then store the file in the app's own Base44
-// storage and return its permanent public URL.
+// storage. While the app's monthly integration limit is reached, Base44 storage
+// rejects uploads (402), so the file is kept in Cloudinary instead so chat keeps
+// working; it returns to in-app storage automatically once the limit resets.
 
 const MAX_BYTES = 15 * 1024 * 1024;
+const CLOUDINARY_TIMEOUT_MS = 60000;
+
+// Unsigned upload to our own Cloudinary account, used only as a fallback when
+// in-app storage is unavailable.
+async function uploadToCloudinary(file: File): Promise<string> {
+  const cloudName = (process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+  const preset = (process.env.CLOUDINARY_UPLOAD_PRESET || '').trim();
+  if (!cloudName || !preset) {
+    throw Object.assign(new Error('File storage is not configured'), { status: 500 });
+  }
+
+  const body = new FormData();
+  body.append('file', file);
+  body.append('upload_preset', preset);
+
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`, {
+    method: 'POST',
+    body,
+    signal: AbortSignal.timeout(CLOUDINARY_TIMEOUT_MS),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.secure_url) {
+    const detail = data?.error?.message || 'Upload failed';
+    throw Object.assign(new Error(detail), { status: 502 });
+  }
+  return data.secure_url;
+}
+
+async function uploadToAppStorage(base44: any, file: File): Promise<string | null> {
+  try {
+    const { file_url } = await base44.asServiceRole.integrations.Core.UploadPublicFile({ file });
+    return file_url || null;
+  } catch (_e) {
+    // Quota / integration-limit errors: caller falls back to Cloudinary.
+    return null;
+  }
+}
 
 export default async function(req: Request): Promise<Response> {
   try {
@@ -34,12 +73,13 @@ export default async function(req: Request): Promise<Response> {
       await validateAdminToken(base44, token);
     }
 
-    const { file_url } = await base44.asServiceRole.integrations.Core.UploadPublicFile({ file: file as File });
-    if (!file_url) {
-      return Response.json({ error: 'Upload failed' }, { status: 502 });
+    const stored = await uploadToAppStorage(base44, file as File);
+    if (stored) {
+      return Response.json({ file_url: stored, storage: 'base44' });
     }
 
-    return Response.json({ file_url });
+    const file_url = await uploadToCloudinary(file as File);
+    return Response.json({ file_url, storage: 'cloudinary' });
   } catch (error) {
     return Response.json({ error: error.message || 'Upload failed' }, { status: error.status || 500 });
   }
