@@ -4,43 +4,19 @@ import { validateAdminToken, validatePatientToken } from '../../shared/admin-ses
 // Chat attachments (photos, documents, voice notes) are uploaded here because
 // mobile-OTP users hold an opaque AdminSession token that the platform does not
 // accept for direct SDK uploads from the browser. We validate that session
-// (patient, doctor or admin), then store the file in Cloudinary — outside
-// Base44 storage, so attachments never consume integration credits.
+// (patient, doctor or admin), then store the file in the app's own Base44
+// storage and return its permanent public URL.
 
 const MAX_BYTES = 15 * 1024 * 1024;
-const CLOUDINARY_TIMEOUT_MS = 60000;
-
-// Unsigned upload to our own Cloudinary account. The `/auto/upload` endpoint
-// accepts images, audio/video and raw documents, and returns a permanent
-// delivery URL.
-async function uploadToCloudinary(file: File): Promise<string> {
-  const cloudName = (process.env.CLOUDINARY_CLOUD_NAME || '').trim();
-  const preset = (process.env.CLOUDINARY_UPLOAD_PRESET || '').trim();
-  if (!cloudName || !preset) {
-    throw Object.assign(new Error('File storage is not configured'), { status: 500 });
-  }
-
-  const body = new FormData();
-  body.append('file', file);
-  body.append('upload_preset', preset);
-
-  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`, {
-    method: 'POST',
-    body,
-    signal: AbortSignal.timeout(CLOUDINARY_TIMEOUT_MS),
-  });
-  const data = await res.json().catch(() => null);
-  if (!res.ok || !data?.secure_url) {
-    const detail = data?.error?.message || 'Upload failed';
-    throw Object.assign(new Error(detail), { status: 502 });
-  }
-  return data.secure_url;
-}
 
 export default async function(req: Request): Promise<Response> {
   try {
     const base44 = createClientFromRequest(req);
-    const form = await req.formData();
+    const form = await req.formData().catch(() => null);
+    if (!form) {
+      return Response.json({ error: 'file is required' }, { status: 400 });
+    }
+
     const adminToken = form.get('adminToken');
     const file = form.get('file');
 
@@ -58,7 +34,11 @@ export default async function(req: Request): Promise<Response> {
       await validateAdminToken(base44, token);
     }
 
-    const file_url = await uploadToCloudinary(file as File);
+    const { file_url } = await base44.asServiceRole.integrations.Core.UploadPublicFile({ file: file as File });
+    if (!file_url) {
+      return Response.json({ error: 'Upload failed' }, { status: 502 });
+    }
+
     return Response.json({ file_url });
   } catch (error) {
     return Response.json({ error: error.message || 'Upload failed' }, { status: error.status || 500 });
