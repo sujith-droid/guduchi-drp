@@ -61,6 +61,21 @@ export default async function(req: Request): Promise<Response> {
           step_count: l.step_count,
           notes: l.notes,
         }));
+        // Latest log date per patient, whatever its age, so a patient who has
+        // older readings shows as "Inactive" instead of "No Data".
+        const lastLogDates = {};
+        if (patientEmailsForLogs.length > 0) {
+          try {
+            const agg = await base44.asServiceRole.entities.DailyLog.aggregate({
+              query: { patient_email: { $in: patientEmailsForLogs } },
+              groupBy: 'patient_email',
+              max: ['date'],
+            });
+            for (const row of (agg?.rows || [])) {
+              if (row.patient_email && row.max_date) lastLogDates[row.patient_email] = row.max_date;
+            }
+          } catch (e) {}
+        }
         // Fetch phone numbers and names for all assigned patients in a single query.
         const patientEmails = [...new Set(slimAssignments.map((a) => a.patient_email))];
         const patientPhones = {};
@@ -82,7 +97,7 @@ export default async function(req: Request): Promise<Response> {
         // `canAssign` is resolved from the validated server session, so the
         // Assign Patient option shows for Health Coaches even when the role
         // cached in the browser session is out of date.
-        return Response.json({ assignments: visibleAssignments, recentLogs: slimLogs, patientPhones, patientNames, canAssign: canAssignPatients });
+        return Response.json({ assignments: visibleAssignments, recentLogs: slimLogs, lastLogDates, patientPhones, patientNames, canAssign: canAssignPatients });
       }
 
       // ── PatientDetail ─────────────────────────────────────────────

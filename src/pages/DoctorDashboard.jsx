@@ -19,6 +19,9 @@ export default function DoctorDashboard() {
   const { user } = useAuth();
   const [patients, setPatients] = useState([]);
   const [patientLogs, setPatientLogs] = useState({});
+  // Latest reading date per patient (any age), so patients with older data
+  // read as "Inactive" rather than "No Data".
+  const [lastLogDates, setLastLogDates] = useState({});
   const [patientNames, setPatientNames] = useState({});
   const [patientPhones, setPatientPhones] = useState({});
   const [search, setSearch] = useState("");
@@ -51,7 +54,7 @@ export default function DoctorDashboard() {
     // the User entity instead of the possibly-stale patient_name on the
     // assignment record.
     const adminToken = localStorage.getItem("admin_session_token");
-    let assignments = [], recentLogs = [], namesMap = {}, phonesMap = {};
+    let assignments = [], recentLogs = [], namesMap = {}, phonesMap = {}, lastDates = {};
     let assignAllowed = me.role === "doctor" || me.role === "admin";
     try {
       const data = await invokeFunction("doctorApi", { adminToken, action: "getData" });
@@ -59,6 +62,7 @@ export default function DoctorDashboard() {
       recentLogs = data.recentLogs || [];
       namesMap = data.patientNames || {};
       phonesMap = data.patientPhones || {};
+      lastDates = data.lastLogDates || {};
       if (typeof data.canAssign === "boolean") assignAllowed = data.canAssign;
     } catch {
       // Fallback to direct SDK calls if the function invoke fails
@@ -73,6 +77,7 @@ export default function DoctorDashboard() {
     setPatients(assignments);
     setPatientNames(namesMap);
     setPatientPhones(phonesMap);
+    setLastLogDates(lastDates);
     setCanAssign(assignAllowed);
 
     // Load all recent logs in one batch query, then group by patient
@@ -109,10 +114,10 @@ export default function DoctorDashboard() {
 
   const getStatus = (email) => {
     const logs = patientLogs[email] || [];
-    if (logs.length === 0) return { label: "No Data", color: "bg-gray-100 text-gray-600" };
+    const latestDate = lastLogDates[email] || logs[0]?.date;
+    if (!latestDate) return { label: "No Data", color: "bg-gray-100 text-gray-600" };
 
-    const latest = logs[0];
-    const daysSinceUpdate = moment().diff(moment(latest.date), "days");
+    const daysSinceUpdate = moment().diff(moment(latestDate), "days");
     if (daysSinceUpdate > 2) return { label: "Inactive", color: "bg-red-100 text-red-700" };
 
     if (logs.length >= 2) {
@@ -236,6 +241,7 @@ export default function DoctorDashboard() {
             const status = getStatus(patient.patient_email);
             const logs = patientLogs[patient.patient_email] || [];
             const lastLog = logs[0];
+            const lastLogDate = lastLogDates[patient.patient_email] || lastLog?.date;
 
             return (
               <motion.div
@@ -259,10 +265,10 @@ export default function DoctorDashboard() {
                            <Badge variant="outline" className={`text-xs px-1.5 py-0 ${status.color}`}>
                              {status.label}
                            </Badge>
-                           {lastLog && (
+                           {lastLogDate && (
                              <span className="text-xs text-muted-foreground flex items-center gap-1">
                                <Clock className="h-2.5 w-2.5" />
-                               {moment(lastLog.date).fromNow()}
+                               {moment(lastLogDate).fromNow()}
                              </span>
                            )}
                          </div>
