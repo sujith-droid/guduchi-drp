@@ -21,6 +21,7 @@ export default function PatientStatusCards({ staff = [] }) {
         const data = await invokeFunction("doctorApi", { adminToken, action: "getData" });
         const assignments = data.assignments || [];
         const recentLogs = data.recentLogs || [];
+        const lastLogDates = data.lastLogDates || {};
         const patientPhones = data.patientPhones || {};
         const patientNames = data.patientNames || {};
 
@@ -49,7 +50,9 @@ export default function PatientStatusCards({ staff = [] }) {
 
         const statusOf = (email) => {
           const logs = logsMap[email] || [];
-          if (logs.length === 0) return "No Data";
+          // "No Data" means the patient has never logged a single entry. A
+          // patient whose latest entry is simply older than 7 days is Inactive.
+          if (logs.length === 0) return lastLogDates[email] ? "Inactive" : "No Data";
           const latest = logs[0];
           const daysSinceUpdate = moment().diff(moment(latest.date), "days");
           if (daysSinceUpdate > 2) return "Inactive";
@@ -87,12 +90,13 @@ export default function PatientStatusCards({ staff = [] }) {
           if (seen.has(email)) continue;
           seen.add(email);
           const latest = (logsMap[email] || [])[0];
+          const latestAnyDate = latest?.date || lastLogDates[email];
           const assigned = assignedStaff[email] || { coaches: [], doctors: [] };
           result[statusOf(email)].push({
             email,
             name: patientNames[email] || a.patient_name || "",
             phone: patientPhones[email] || "",
-            lastLogDate: latest ? moment(latest.date).format("DD MMM YYYY") : "",
+            lastLogDate: latestAnyDate ? moment(latestAnyDate).format("DD MMM YYYY") : "",
             coaches: assigned.coaches,
             doctors: assigned.doctors,
           });
